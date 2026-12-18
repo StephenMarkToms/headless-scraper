@@ -1,4 +1,4 @@
-export { scrapeHtml, scrapeMany } from "./scrape.js";
+export { scrapeHtml, scrapeMany, waitForManualLogin, DEFAULT_PROFILE_DIR } from "./scrape.js";
 export { parseRequestedUrl } from "./url.js";
 export {
   ScrapeError,

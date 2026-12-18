@@ -2,7 +2,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { parseArgs } from "node:util";
-import { scrapeHtml } from "./scrape.js";
+import { DEFAULT_PROFILE_DIR, scrapeMany } from "./scrape.js";
 import { ScrapeError, type WaitUntil } from "./types.js";
 
 const WAIT_UNTIL_VALUES = new Set<WaitUntil>([
@@ -26,12 +26,19 @@ Options:
   --wait-until <event>   load | domcontentloaded | networkidle | commit
   --user-agent <string>  Override the browser user agent
   --max-bytes <n>        Maximum rendered HTML size in bytes (default: 5000000)
+  --profile <dir>        Reuse a persistent Chromium profile directory
+  --login                Open a visible browser, wait for manual login, then scrape
+  --headed               Show the Chromium window while scraping
+  --connect <url>        Attach to Chrome already running with remote debugging
   -h, --help             Show this help
 
 Examples:
   headless-html https://example.com
   headless-html https://example.com --out page.html
   headless-html https://example.com https://example.org --out ./pages --json
+  headless-html https://example.com/account --login --out page.html
+  headless-html https://example.com/account --profile .browser-profile --out page.html
+  headless-html https://example.com/account --connect http://127.0.0.1:9222 --out page.html
 `);
 }
 
@@ -75,6 +82,10 @@ async function main(): Promise<void> {
       "wait-until": { type: "string" },
       "user-agent": { type: "string" },
       "max-bytes": { type: "string" },
+      profile: { type: "string" },
+      login: { type: "boolean", default: false },
+      headed: { type: "boolean", default: false },
+      connect: { type: "string" },
       help: { type: "boolean", short: "h", default: false },
     },
   });
@@ -89,18 +100,21 @@ async function main(): Promise<void> {
     fail(`--wait-until must be one of: ${[...WAIT_UNTIL_VALUES].join(", ")}`);
   }
 
+  const login = Boolean(values.login);
+  const headed = Boolean(values.headed) || login;
   const options = {
     timeoutMs: parsePositiveInt(values.timeout, "--timeout"),
     waitUntil: waitUntilRaw as WaitUntil | undefined,
     waitForSelector: values.selector,
     userAgent: values["user-agent"],
     maxHtmlBytes: parsePositiveInt(values["max-bytes"], "--max-bytes"),
+    profileDir: values.profile ?? (login ? DEFAULT_PROFILE_DIR : undefined),
+    login,
+    headless: headed ? false : undefined,
+    connectUrl: values.connect,
   };
 
-  const results = [];
-  for (const url of positionals) {
-    results.push(await scrapeHtml(url, options));
-  }
+  const results = await scrapeMany(positionals, options);
 
   if (values.out) {
     if (results.length === 1) {

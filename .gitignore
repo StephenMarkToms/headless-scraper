@@ -6,3 +6,6 @@ dist/
 .env.*
 playwright-report/
 test-results/
+.browser-profile/
+headless-html-storage.json
+page.html
